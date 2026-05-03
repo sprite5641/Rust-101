@@ -27,6 +27,10 @@
 - [21 - Tokio and Async](#21---tokio-and-async)
 - [22 - Modules and Crates](#22---modules-and-crates)
 - [23 - Macros](#23---macros)
+- [24 - Testing](#24---testing)
+- [25 - Documentation and Doctests](#25---documentation-and-doctests)
+- [26 - Common Crates](#26---common-crates)
+- [27 - CLI Project (Todo App)](#27---cli-project-todo-app)
 
 ---
 
@@ -890,6 +894,181 @@ fn main() {
 - สังเกตเครื่องหมาย `!` ตอนเรียกใช้ macro
 - Macros รับ arguments ได้ไม่จำกัด
 - มี 2 แบบ: declarative (`macro_rules!`) กับ procedural
+
+---
+
+## 24 - Testing
+
+**เรื่องอะไร:** การเขียนเทสต์ใน Rust ซึ่งเป็นทักษะที่ใช้ในทุกโปรเจคจริง
+
+ในบทนี้เราจะได้เรียนรู้:
+- Unit tests ใน module เดียวกับ code (`#[cfg(test)] mod tests`)
+- Integration tests ในโฟลเดอร์ `tests/`
+- Macros ที่ใช้บ่อย: `assert!`, `assert_eq!`, `assert_ne!`
+- `#[should_panic]` สำหรับเทสต์ว่า code panic จริงไหม
+- `#[ignore]` สำหรับ skip เทสต์ที่ใช้เวลานาน
+
+```rust
+pub fn add(a: i32, b: i32) -> i32 {
+    a + b
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn add_works() {
+        assert_eq!(add(2, 3), 5);
+    }
+
+    #[test]
+    #[should_panic(expected = "boom")]
+    fn panic_test_example() {
+        panic!("boom");
+    }
+}
+```
+
+**คำสั่งที่ใช้บ่อย:**
+- `cargo test` - รันทุกเทสต์
+- `cargo test add` - รันเฉพาะเทสต์ที่ชื่อมีคำว่า `add`
+- `cargo test -- --ignored` - รันเทสต์ที่ `#[ignore]`
+- `cargo test -- --nocapture` - แสดง `println!` ในเทสต์
+
+**จำไว้นะ:**
+- Unit test เขียนติดกับ code, integration test แยกใน `tests/`
+- Integration tests ต้องมี `lib.rs` (เพราะเรียกผ่าน public API)
+- `#[cfg(test)]` ทำให้ code เทสต์ไม่ถูก compile ตอน build จริง
+- เทสต์รัน parallel โดยปริยาย ใช้ `--test-threads=1` ถ้าอยากรันทีละตัว
+
+---
+
+## 25 - Documentation and Doctests
+
+**เรื่องอะไร:** การเขียนเอกสารใน Rust แบบที่ตัวอย่าง code ในเอกสารรันได้จริง
+
+ในบทนี้เราจะได้เรียนรู้:
+- Doc comments ด้วย `///` (อธิบาย item) กับ `//!` (อธิบาย module/crate)
+- Doctests — ตัวอย่างใน doc comments จะถูกรันเป็น test ด้วย `cargo test`
+- หัวข้อมาตรฐาน: `# Examples`, `# Panics`, `# Errors`, `# Safety`
+- สร้างเอกสารสวย ๆ ด้วย `cargo doc --open`
+
+```rust
+/// บวกเลขสองจำนวน
+///
+/// # Examples
+///
+/// ```
+/// use documentation::add;
+///
+/// let result = add(2, 3);
+/// assert_eq!(result, 5);
+/// ```
+pub fn add(a: i32, b: i32) -> i32 {
+    a + b
+}
+```
+
+**จำไว้นะ:**
+- Doctests ช่วยให้เอกสารไม่ล้าสมัย — ถ้าตัวอย่างผิด `cargo test` จะ fail
+- ใช้ markdown เต็มรูปแบบใน doc comments ได้
+- `cargo doc --open` สร้าง HTML และเปิดในเบราว์เซอร์
+- Crates บน [docs.rs](https://docs.rs/) ใช้ระบบเดียวกันเป๊ะ
+
+---
+
+## 26 - Common Crates
+
+**เรื่องอะไร:** crates ที่เจอแน่นอนในงาน Rust จริง — รู้ไว้ก่อนเริ่มโปรเจค
+
+**Crates ที่จะเจอบ่อย:**
+- **serde + serde_json** — แปลง struct เป็น JSON และกลับ
+- **anyhow** — error type ที่ใช้ง่ายสำหรับแอปพลิเคชัน
+- **thiserror** — สร้าง error enum ที่สวยงามสำหรับ library
+
+```rust
+use anyhow::{Context, Result};
+use serde::{Deserialize, Serialize};
+use thiserror::Error;
+
+#[derive(Debug, Serialize, Deserialize)]
+struct User {
+    name: String,
+    age: u32,
+}
+
+#[derive(Debug, Error)]
+enum AppError {
+    #[error("ผู้ใช้อายุน้อยเกินไป: {0} ปี")]
+    TooYoung(u32),
+}
+
+fn parse(json: &str) -> Result<User> {
+    let user: User = serde_json::from_str(json).context("parse JSON ไม่สำเร็จ")?;
+    if user.age < 18 {
+        return Err(AppError::TooYoung(user.age).into());
+    }
+    Ok(user)
+}
+```
+
+**จำไว้นะ:**
+- ใช้ `anyhow::Result<T>` ใน binary, ใช้ `thiserror` ใน library
+- `.context("...")` เพิ่มข้อความให้ error เพื่อ debug ง่าย
+- `#[derive(Serialize, Deserialize)]` ทำให้ struct แปลงเป็น JSON ได้เลย
+- ดู crates ยอดนิยมเพิ่มที่ [lib.rs](https://lib.rs/) หรือ [blessed.rs](https://blessed.rs/)
+
+---
+
+## 27 - CLI Project (Todo App)
+
+**เรื่องอะไร:** รวมทุกบทที่เรียนมาเป็นโปรเจค CLI จริง — todo list ที่บันทึกลงไฟล์
+
+ในบทนี้เราจะได้เรียนรู้:
+- ใช้ **clap** parse command-line arguments
+- เก็บ state ลงไฟล์ JSON ด้วย serde
+- แยก logic ออกเป็น functions ที่ทดสอบได้
+- รวม error handling ด้วย anyhow + context
+
+```rust
+use clap::{Parser, Subcommand};
+
+#[derive(Parser)]
+struct Cli {
+    #[arg(long, default_value = "todos.json")]
+    file: PathBuf,
+
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    Add { text: String },
+    List,
+    Done { id: usize },
+    Remove { id: usize },
+}
+```
+
+**ลองใช้:**
+
+```bash
+cd 27-cli-project
+cargo run -- add "เรียน Rust"
+cargo run -- add "ฝึก ownership"
+cargo run -- list
+cargo run -- done 0
+cargo run -- remove 1
+cargo test
+```
+
+**จำไว้นะ:**
+- `clap` derive มาพร้อมการสร้าง `--help` อัตโนมัติ
+- แยก logic จาก I/O เพื่อทดสอบง่าย (เช่น method ใน `TodoList` ทดสอบได้โดยไม่ต้องเขียนไฟล์)
+- ใช้ `with_context(|| ...)` เพื่อใส่ context แบบ lazy (เก็บ allocation ตอน error เท่านั้น)
+- โปรเจคนี้รวมทุกบท: ownership, structs, enums, error handling, traits, testing, modules
 
 ---
 
