@@ -2,6 +2,10 @@
 
 คู่มือนี้จะพาคุณเรียนรู้พื้นฐาน Rust ตั้งแต่ศูนย์จนถึงระดับกลาง เรียงลำดับจากง่ายไปยากทีละขั้น
 
+## ก่อนเริ่ม
+
+ยังไม่ได้ติดตั้ง Rust? อ่าน **[SETUP.md](SETUP.md)** ก่อน — มีขั้นตอน install Rust, ตั้งค่า VS Code + rust-analyzer, และคำสั่ง cargo ที่ใช้บ่อย
+
 ## สารบัญ
 
 - [01 - Hello World](#01---hello-world)
@@ -31,6 +35,14 @@
 - [25 - Documentation and Doctests](#25---documentation-and-doctests)
 - [26 - Common Crates](#26---common-crates)
 - [27 - CLI Project (Todo App)](#27---cli-project-todo-app)
+- [28 - Reading Compiler Errors](#28---reading-compiler-errors)
+- [29 - Common Patterns and Idioms](#29---common-patterns-and-idioms)
+- [30 - File I/O and Environment](#30---file-io-and-environment)
+- [31 - Logging with tracing](#31---logging-with-tracing)
+
+หลังอ่านครบ:
+- ทำ [แบบฝึกหัดใน `exercises/`](exercises/README.md) — ฝึกเขียนเองด้วยโจทย์ 8 ข้อ
+- ดู [Project Ideas](#project-ideas) — โปรเจคต่อยอดเรียงจากง่ายไปยาก
 
 ---
 
@@ -1069,6 +1081,175 @@ cargo test
 - แยก logic จาก I/O เพื่อทดสอบง่าย (เช่น method ใน `TodoList` ทดสอบได้โดยไม่ต้องเขียนไฟล์)
 - ใช้ `with_context(|| ...)` เพื่อใส่ context แบบ lazy (เก็บ allocation ตอน error เท่านั้น)
 - โปรเจคนี้รวมทุกบท: ownership, structs, enums, error handling, traits, testing, modules
+
+---
+
+## 28 - Reading Compiler Errors
+
+**เรื่องอะไร:** ทักษะที่สำคัญที่สุดสำหรับมือใหม่ Rust — อ่าน error ของ compiler ให้เข้าใจ
+
+ในบทนี้เราจะได้เรียนรู้:
+- รูปแบบของ error message: `error[E0382]`, `^^^^` ชี้บรรทัด, `help:` แนะนำวิธีแก้
+- 6 errors ที่เจอบ่อยที่สุด: borrow after move, cannot borrow as mutable, lifetime, type mismatch, missing trait, unwrap on None
+- คำสั่ง `rustc --explain E0382` ดูคำอธิบายยาวของแต่ละ error code
+
+**5 ขั้นตอนเวลาเจอ error ที่ไม่เคยเจอ:**
+1. อ่านบรรทัดแรก (ระบุชื่อ error และ code เช่น E0382)
+2. ดูที่ `^^^^` ที่ compiler ชี้
+3. อ่าน `help:` — Rust มักแนะนำวิธีแก้พร้อมเลย
+4. รัน `rustc --explain <code>` ถ้ายังไม่เข้าใจ
+5. ค้น Google ด้วย error code ก่อน เจอคำตอบเร็วกว่า
+
+**จำไว้นะ:**
+- Rust compiler errors ละเอียดที่สุดในบรรดาภาษา programming — ใช้ให้เป็นประโยชน์
+- `cargo check` เร็วกว่า `cargo build` มาก ใช้ดู error ระหว่างเขียน
+- rust-analyzer ใน editor แสดง error ทันทีโดยไม่ต้อง save
+
+---
+
+## 29 - Common Patterns and Idioms
+
+**เรื่องอะไร:** Patterns ที่เจอในโค้ด Rust จริงทุกที่ — ไม่ใช่ syntax ใหม่ แต่เป็น "วิธีคิดแบบ Rust"
+
+ในบทนี้เราจะได้เรียนรู้:
+- **From/Into** — implement `From` แล้ว `Into` มาฟรี
+- **Newtype pattern** — ห่อ type ธรรมดาเพื่อเพิ่ม type safety
+- **Builder pattern** — สำหรับ struct ที่มี field optional เยอะ ๆ
+- **Display vs Debug** — `{}` สำหรับ user, `{:?}` สำหรับ developer
+- **Default trait** — ค่าเริ่มต้นที่ใช้กับ `..Default::default()` ได้
+- **`?` operator** — chain error handling ให้สวย
+- **`if let` / `let else`** — ทางลัดที่อ่านง่ายกว่า match
+
+```rust
+// Newtype: ป้องกันสลับ argument โดยไม่ตั้งใจ
+struct UserId(String);
+struct Email(String);
+
+fn send_welcome(user_id: &UserId, email: &Email) { /* ... */ }
+
+// let else: early return ถ้าไม่ match
+fn double_or_zero(opt: Option<i32>) -> i32 {
+    let Some(x) = opt else { return 0; };
+    x * 2
+}
+```
+
+**จำไว้นะ:**
+- รู้จัก patterns เหล่านี้ทำให้อ่าน code คนอื่นออก และเขียนแบบ idiomatic ได้
+- ไม่ต้องใช้ทุกอันทุกที่ — เลือกใช้เมื่อเหมาะสม
+
+---
+
+## 30 - File I/O and Environment
+
+**เรื่องอะไร:** อ่าน/เขียนไฟล์, รับ command-line arguments, อ่าน environment variables
+
+ในบทนี้เราจะได้เรียนรู้:
+- `std::env::args()` — รับ command-line arguments
+- `std::env::var()` — อ่าน environment variables
+- `std::fs::read_to_string` / `std::fs::write` — read/write ไฟล์ทั้งก้อน
+- `BufReader` — อ่านไฟล์ทีละบรรทัด (เร็วและประหยัด memory)
+- `OpenOptions` — append หรือเปิดไฟล์แบบ custom
+- `std::io::stdin` — อ่านจาก stdin
+
+```rust
+use std::fs;
+use std::io::{BufRead, BufReader};
+
+// Whole-file
+let content = fs::read_to_string("data.txt")?;
+fs::write("out.txt", "hello")?;
+
+// Line by line
+let file = fs::File::open("big.txt")?;
+for line in BufReader::new(file).lines() {
+    println!("{}", line?);
+}
+
+// Env var with default
+let level = std::env::var("LOG_LEVEL").unwrap_or_else(|_| "info".to_string());
+```
+
+**จำไว้นะ:**
+- ใช้ `read_to_string` กับไฟล์เล็ก, `BufReader` กับไฟล์ใหญ่
+- env::args()[0] = ชื่อโปรแกรม, [1..] = arguments จากผู้ใช้
+- `?` ใช้กับ I/O ได้ตรง ๆ เพราะคืน `io::Result`
+
+---
+
+## 31 - Logging with tracing
+
+**เรื่องอะไร:** แทน `println!` ด้วย logging ที่ปิด/เปิดได้, มี level, และส่งเข้า monitoring system ได้
+
+ในบทนี้เราจะได้เรียนรู้:
+- 5 levels: `error`, `warn`, `info`, `debug`, `trace`
+- ตั้งค่า level ผ่าน `RUST_LOG` env variable
+- Structured logging — ใส่ field เป็น key-value ใน log
+- `#[instrument]` — auto-log การเข้า/ออก function พร้อม arguments
+
+```rust
+use tracing::{info, instrument};
+use tracing_subscriber::EnvFilter;
+
+fn main() {
+    tracing_subscriber::fmt()
+        .with_env_filter(EnvFilter::try_from_default_env()
+            .unwrap_or_else(|_| EnvFilter::new("info")))
+        .init();
+
+    info!(user_id = "u_001", "ลูกค้า login สำเร็จ");
+    process_order("u_001", 3);
+}
+
+#[instrument]
+fn process_order(user_id: &str, qty: u32) {
+    info!("กำลังคำนวณราคา");
+}
+```
+
+**คำสั่งที่ใช้บ่อย:**
+- `cargo run` — default = info
+- `RUST_LOG=debug cargo run` — เห็น debug ด้วย
+- `RUST_LOG=my_crate=warn cargo run` — กรองตาม crate
+
+**จำไว้นะ:**
+- `tracing` คือ standard ของ ecosystem Rust สมัยใหม่ (เก่ากว่าคือ `log` + `env_logger`)
+- ปิด `debug`/`trace` ใน production ได้โดยไม่ต้องลบ code
+- Structured fields ส่งเข้า observability tools ได้ทันที
+
+---
+
+## Project Ideas
+
+โปรเจคแนะนำหลังอ่านบทพื้นฐานครบ — เรียงจากง่ายไปยาก
+
+### ระดับ 1 (หลังบท 1-12)
+1. **Calculator CLI** — บวก ลบ คูณ หารผ่าน command line ([บท 04](#04---control-flow), [05](#05---function))
+2. **Guessing game** — สุ่มเลข ผู้ใช้เดา (ใช้ `rand` crate)
+3. **Temperature converter** — Celsius ⇄ Fahrenheit ⇄ Kelvin
+4. **FizzBuzz** — แต่เขียนแบบ idiomatic Rust ใช้ match
+
+### ระดับ 2 (หลังบท 13-21)
+5. **Word counter** — นับคำในไฟล์ (ใช้ HashMap จาก [บท 15](#15---hash-maps))
+6. **TODO CLI** — เก็บ todo ลง JSON (เหมือน [บท 27](#27---cli-project-todo-app) — ลองเขียนเอง!)
+7. **Markdown to HTML converter** — parse Markdown เป็น HTML แบบง่าย
+8. **HTTP client** — ดาวน์โหลด URL พิมพ์ status + size (ใช้ `reqwest`)
+9. **File search** — เหมือน mini-grep หา pattern ในไฟล์
+
+### ระดับ 3 (หลังเข้าใจ async + ทุกบท)
+10. **HTTP server** — REST API ง่าย ๆ ด้วย `axum`
+11. **Chat server** — multi-client TCP chat ด้วย tokio
+12. **URL shortener** — เก็บลง SQLite ด้วย `sqlx` หรือ `rusqlite`
+13. **RSS reader** — ดึง RSS feed หลายตัว แสดงรวมกัน (ใช้ async)
+14. **Static site generator** — แปลง Markdown ทั้งโฟลเดอร์เป็น HTML
+
+### ระดับ 4 (อยากท้าทาย)
+15. **Mini interpreter** — language ตัวเอง: lexer → parser → evaluator
+16. **Snake game** — terminal game ด้วย `crossterm` หรือ `ratatui`
+17. **Mini Redis** — TCP server พูด protocol ของ Redis ได้บางส่วน
+18. **WebAssembly app** — เขียน Rust → compile เป็น WASM รันในเบราว์เซอร์
+
+ทำเสร็จแต่ละโปรเจคแล้ว push ขึ้น GitHub — เป็น portfolio Rust ของเราเอง
 
 ---
 
